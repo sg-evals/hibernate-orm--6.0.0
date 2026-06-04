@@ -1,0 +1,149 @@
+/*
+ * Hibernate, Relational Persistence for Idiomatic Java
+ *
+ * License: GNU Lesser General Public License (LGPL), version 2.1 or later
+ * See the lgpl.txt file in the root directory or http://www.gnu.org/licenses/lgpl-2.1.html
+ */
+package org.hibernate.jpa.event.internal;
+
+import java.util.HashMap;
+import jakarta.persistence.PersistenceException;
+
+import org.hibernate.internal.util.collections.ArrayHelper;
+import org.hibernate.jpa.event.spi.Callback;
+import org.hibernate.jpa.event.spi.CallbackType;
+
+/**
+ * Keep track of all lifecycle callbacks and listeners for a given persistence unit
+ *
+ * @author <a href="mailto:kabir.khan@jboss.org">Kabir Khan</a>
+ * @author Steve Ebersole
+ */
+final class CallbackRegistryImpl implements CallbackRegistryImplementor {
+	private final HashMap<Class<?>, Callback[]> preCreates = new HashMap<>();
+	private final HashMap<Class<?>, Callback[]> postCreates = new HashMap<>();
+	private final HashMap<Class<?>, Callback[]> preRemoves = new HashMap<>();
+	private final HashMap<Class<?>, Callback[]> postRemoves = new HashMap<>();
+	private final HashMap<Class<?>, Callback[]> preUpdates = new HashMap<>();
+	private final HashMap<Class<?>, Callback[]> postUpdates = new HashMap<>();
+	private final HashMap<Class<?>, Callback[]> postLoads = new HashMap<>();
+
+	@Override
+	public boolean hasRegisteredCallbacks(Class<?> entityClass, CallbackType callbackType) {
+		final HashMap<Class<?>, Callback[]> map = determineAppropriateCallbackMap( callbackType );
+		return notEmpty( map.get( entityClass ) );
+	}
+
+	@Override
+	public void registerCallbacks(Class<?> entityClass, Callback[] callbacks) {
+		if ( callbacks == null || callbacks.length == 0 ) {
+			return;
+		}
+
+		for ( Callback callback : callbacks ) {
+			final HashMap<Class<?>, Callback[]> map = determineAppropriateCallbackMap( callback.getCallbackType() );
+			Callback[] entityCallbacks = map.get( entityClass );
+			if ( entityCallbacks == null ) {
+				entityCallbacks = new Callback[0];
+			}
+			entityCallbacks = ArrayHelper.join( entityCallbacks, callback );
+			map.put( entityClass, entityCallbacks );
+		}
+	}
+
+	@Override
+	public void preCreate(Object bean) {
+		callback( preCreates.get( bean.getClass() ), bean );
+	}
+
+	private boolean notEmpty(Callback[] callbacks) {
+		return callbacks != null && callbacks.length > 0;
+	}
+
+	@Override
+	public void postCreate(Object bean) {
+		callback( postCreates.get( bean.getClass() ), bean );
+	}
+
+	@Override
+	public boolean preUpdate(Object bean) {
+		return callback( preUpdates.get( bean.getClass() ), bean );
+	}
+
+	@Override
+	public void postUpdate(Object bean) {
+		callback( postUpdates.get( bean.getClass() ), bean );
+	}
+
+	@Override
+	public void preRemove(Object bean) {
+		callback( preRemoves.get( bean.getClass() ), bean );
+	}
+
+	@Override
+	public void postRemove(Object bean) {
+		callback( postRemoves.get( bean.getClass() ), bean );
+	}
+
+	@Override
+	public boolean postLoad(Object bean) {
+		return callback( postLoads.get( bean.getClass() ), bean );
+	}
+
+	private boolean callback(Callback[] callbacks, Object bean) {
+		if ( callbacks != null && callbacks.length != 0 ) {
+			for ( Callback callback : callbacks ) {
+				callback.performCallback( bean );
+			}
+			return true;
+		}
+		else {
+			return false;
+		}
+	}
+
+	private HashMap<Class<?>, Callback[]> determineAppropriateCallbackMap(CallbackType callbackType) {
+		if ( callbackType == CallbackType.PRE_PERSIST ) {
+			return preCreates;
+		}
+
+		if ( callbackType == CallbackType.POST_PERSIST ) {
+			return postCreates;
+		}
+
+		if ( callbackType == CallbackType.PRE_REMOVE ) {
+			return preRemoves;
+		}
+
+		if ( callbackType == CallbackType.POST_REMOVE ) {
+			return postRemoves;
+		}
+
+		if ( callbackType == CallbackType.PRE_UPDATE ) {
+			return preUpdates;
+		}
+
+		if ( callbackType == CallbackType.POST_UPDATE ) {
+			return postUpdates;
+		}
+
+		if ( callbackType == CallbackType.POST_LOAD ) {
+			return postLoads;
+		}
+
+		throw new PersistenceException( "Unrecognized JPA callback type [" + callbackType + "]" );
+	}
+
+	public void release() {
+		preCreates.clear();
+		postCreates.clear();
+
+		preRemoves.clear();
+		postRemoves.clear();
+
+		preUpdates.clear();
+		postUpdates.clear();
+
+		postLoads.clear();
+	}
+}

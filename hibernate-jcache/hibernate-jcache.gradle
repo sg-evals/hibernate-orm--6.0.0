@@ -1,0 +1,19 @@
+description = 'Integration for javax.cache into Hibernate as a second-level caching service'
+
+apply from: rootProject.file( 'gradle/published-java-module.gradle' )
+
+
+dependencies {
+    api project( ':hibernate-core' )
+    api libraries.jcache
+
+    testImplementation project( ':hibernate-testing' )
+    testImplementation libraries.mockito
+    testImplementation libraries.mockito_inline
+
+    testRuntimeOnly(libraries.ehcache3) {
+        capabilities {
+            requireCapability 'org.ehcache.modules:ehcache-xml-jakarta'
+        }
+    }
+}
